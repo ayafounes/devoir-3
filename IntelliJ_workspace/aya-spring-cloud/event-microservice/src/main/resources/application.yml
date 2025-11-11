@@ -1,0 +1,67 @@
+spring:
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+    config:
+      enabled: true
+    discovery:
+      enabled: true
+
+  profiles:
+    active: "default"
+  config:
+    import: optional:configserver:http://localhost:9999
+  application:
+    name: event-microservice
+  datasource:
+    url: 'jdbc:h2:mem:eventdb'
+  h2:
+    console:
+      enabled: true
+  jpa:
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+  bus:
+    enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    hostname: localhost
+
+server:
+  port: 8151
+  address: 0.0.0.0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: refresh,health,info,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+    rabbit:
+      enabled: false
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        permittedNumberOfCallsInHalfOpenState: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10000
+#    instances:
+#      stage-microservice:
+#        baseConfig: default

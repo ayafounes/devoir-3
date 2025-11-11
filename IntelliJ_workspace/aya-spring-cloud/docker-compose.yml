@@ -1,0 +1,126 @@
+version: "3.9"
+
+services:
+  eurekaserver:
+    build: ./eurekaserver
+    container_name: eurekaserver
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  configserver:
+    build: ./configserver
+    container_name: configserver
+    ports:
+      - "9999:9999"
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=git
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:9999/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+
+  stage-ms:
+    build:
+      context: ./stage-microservice
+    container_name: stage-ms
+    ports:
+      - "8150:8150"
+    environment:
+      - SERVER_PORT=8150
+      - SPRING_APPLICATION_NAME=stage-ms
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+      - BUILD_VERSION=0.0.1-SNAPSHOT
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8150/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  stage-ms2:
+    build: ./stage-microservice
+    container_name: stage-ms2
+    ports:
+      - "8155:8155"
+    environment:
+      - SERVER_PORT=8155
+      - SPRING_APPLICATION_NAME=stage-ms2
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8155/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  gatewayserver:
+    build: ./gatewayserver
+    container_name: gatewayserver
+    ports:
+      - "8888:8888"
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8888/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  event-ms:
+    build: ./event-microservice
+    container_name: event-ms
+    ports:
+      - "8151:8151"
+    environment:
+      - SERVER_PORT=8151
+      - SPRING_APPLICATION_NAME=event-ms
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+      stage-ms:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8151/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
