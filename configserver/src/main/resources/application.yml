@@ -1,0 +1,41 @@
+spring:
+  rabbitmq:
+    host: "localhost"
+    port: 5672
+    username: "guest"
+    password: "guest"
+  application:
+    name: configserver
+  profiles:
+    active: git
+  cloud:
+    bus:
+      enabled: false
+    config:
+      server:
+        git:
+          uri: https://github.com/ayafounes/config-repo.git
+          default-label: main
+          clone-on-start: true
+
+server:
+  port: 9999
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: false
+
+eureka:
+  client:
+    service-url:
+     defaultZone: ${EUREKA_SERVER:http://eurekaserver:8761/eureka}
+     register-with-eureka: true
+     fetch-registry: true

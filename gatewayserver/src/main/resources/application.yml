@@ -1,0 +1,102 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: gatewayserver
+
+  config:
+    import: optional:configserver:${CONFIG_SERVICE_URL:http://localhost:9999}
+
+  cloud:
+    config:
+      enabled: false
+      fail-fast: false
+
+    discovery:
+      enabled: true
+
+    gateway:
+      routes:
+        - id: stage-service
+          uri: lb://STAGE-MICROSERVICE
+          predicates:
+            - Path=/api/stages/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: stageCircuitBreaker
+            # ✅ Propagation du token JWT
+            - TokenRelay=
+
+        - id: event-service
+          uri: lb://EVENT-MICROSERVICE
+          predicates:
+            - Path=/api/events/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: eventCircuitBreaker
+            # ✅ Propagation du token JWT
+            - TokenRelay=
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # ✅ Utilise le nom du container Docker Keycloak
+          jwk-set-uri: "${KEYCLOAK_JWK_URI:http://localhost:8090/realms/master/protocol/openid-connect/certs}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${DISCOVERY_SERVICE_URL:http://localhost:8761/eureka}
+    register-with-eureka: true
+    fetch-registry: true
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    hostname: gatewayserver
+    lease-renewal-interval-in-seconds: 10
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 2
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000
+        minimum-number-of-calls: 1
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+    instances:
+      stageCircuitBreaker:
+        base-config: default
+      eventCircuitBreaker:
+        base-config: default
+  timelimiter:
+    instances:
+      stageCircuitBreaker:
+        timeout-duration: 3s
+      eventCircuitBreaker:
+        timeout-duration: 3s
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    io.github.resilience4j: DEBUG

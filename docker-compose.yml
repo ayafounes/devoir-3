@@ -1,0 +1,146 @@
+version: "3.9"
+
+networks:
+  microservices-network:
+    driver: bridge
+
+services:
+  eurekaserver:
+    build: ./eurekaserver
+    container_name: eurekaserver
+    # ❌ AUCUN PORT EXPOSÉ (interne uniquement)
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  configserver:
+    build: ./configserver
+    container_name: configserver
+    # ❌ AUCUN PORT EXPOSÉ (interne uniquement)
+    networks:
+      - microservices-network
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=git
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:9999/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+
+  stage-ms:
+    build:
+      context: ./stage-microservice
+    container_name: stage-ms
+    # ❌ AUCUN PORT EXPOSÉ (interne uniquement)
+    networks:
+      - microservices-network
+    environment:
+      - SERVER_PORT=8150
+      - SPRING_APPLICATION_NAME=stage-microservice
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+      - BUILD_VERSION=0.0.1-SNAPSHOT
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8150/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  stage-ms2:
+    build: ./stage-microservice
+    container_name: stage-ms2
+    # ❌ AUCUN PORT EXPOSÉ (interne uniquement)
+    networks:
+      - microservices-network
+    environment:
+      - SERVER_PORT=8155
+      - SPRING_APPLICATION_NAME=stage-microservice
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8155/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  event-ms:
+    build: ./event-microservice
+    container_name: event-ms
+    # ❌ AUCUN PORT EXPOSÉ (interne uniquement)
+    networks:
+      - microservices-network
+    environment:
+      - SERVER_PORT=8151
+      - SPRING_APPLICATION_NAME=event-microservice
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      - SPRING_CLOUD_BUS_ENABLED=false
+      - MANAGEMENT_HEALTH_RABBIT_ENABLED=false
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+      stage-ms:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8151/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  gatewayserver:
+    build: ./gatewayserver
+    container_name: gatewayserver
+    # ✅ SEUL PORT EXPOSÉ
+    ports:
+      - "8888:8888"
+    networks:
+      - microservices-network
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+      # ✅ Pointe vers Keycloak sur ta machine hôte (port 8090)
+      - KEYCLOAK_JWK_URI=http://host.docker.internal:8090/realms/master/protocol/openid-connect/certs
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      stage-ms:
+        condition: service_healthy
+      event-ms:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://localhost:8888/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
